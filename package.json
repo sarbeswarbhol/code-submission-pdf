@@ -1,0 +1,392 @@
+{
+  "name": "code-submission-pdf",
+  "displayName": "CodeSubmission PDF",
+  "description": "Generate professional, syntax-highlighted PDF submissions of any coding project with interactive file selection, output screenshots, and customizable templates.",
+  "version": "1.0.0",
+  "publisher": "codesubmission",
+  "license": "MIT",
+  "homepage": "https://github.com/sarbeswarbhol/code-submission-pdf",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/sarbeswarbhol/code-submission-pdf.git"
+  },
+  "bugs": {
+    "url": "https://github.com/sarbeswarbhol/code-submission-pdf/issues"
+  },
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Other",
+    "Education",
+    "Formatters"
+  ],
+  "keywords": [
+    "pdf",
+    "submission",
+    "assignment",
+    "documentation",
+    "syntax-highlighting",
+    "export",
+    "code-to-pdf",
+    "homework"
+  ],
+  "icon": "resources/icon.png",
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "File discovery and PDF export require a trusted workspace to ensure safe file reading."
+    }
+  },
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "codeSubmission",
+          "title": "CodeSubmission PDF",
+          "icon": "resources/activity-icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "codeSubmission": [
+        {
+          "id": "codeSubmission.sidebarView",
+          "name": "Submission Studio",
+          "icon": "resources/activity-icon.svg"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "codeSubmission.generatePdf",
+        "title": "CodeSubmission: Generate PDF",
+        "icon": "$(file-pdf)"
+      },
+      {
+        "command": "codeSubmission.selectFiles",
+        "title": "CodeSubmission: Select Files",
+        "icon": "$(checklist)"
+      },
+      {
+        "command": "codeSubmission.manageExclusions",
+        "title": "CodeSubmission: Manage Excluded Files",
+        "icon": "$(filter)"
+      },
+      {
+        "command": "codeSubmission.addScreenshots",
+        "title": "CodeSubmission: Add Output Screenshots",
+        "icon": "$(file-media)"
+      },
+      {
+        "command": "codeSubmission.previewSubmission",
+        "title": "CodeSubmission: Preview Submission",
+        "icon": "$(open-preview)"
+      },
+      {
+        "command": "codeSubmission.openSettings",
+        "title": "CodeSubmission: Open Settings",
+        "icon": "$(settings-gear)"
+      },
+      {
+        "command": "codeSubmission.checkForUpdates",
+        "title": "CodeSubmission: Check for Updates",
+        "icon": "$(cloud-download)"
+      },
+      {
+        "command": "codeSubmission.includeResource",
+        "title": "CodeSubmission: Include in PDF Submission"
+      },
+      {
+        "command": "codeSubmission.excludeResource",
+        "title": "CodeSubmission: Exclude from PDF Submission"
+      }
+    ],
+    "menus": {
+      "explorer/context": [
+        {
+          "command": "codeSubmission.includeResource",
+          "group": "codeSubmission@1"
+        },
+        {
+          "command": "codeSubmission.excludeResource",
+          "group": "codeSubmission@2"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "codeSubmission.generatePdf",
+          "when": "view == codeSubmission.sidebarView",
+          "group": "navigation@1"
+        },
+        {
+          "command": "codeSubmission.openSettings",
+          "when": "view == codeSubmission.sidebarView",
+          "group": "navigation@2"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "CodeSubmission PDF",
+      "properties": {
+        "codeSubmission.defaultOutputDirectory": {
+          "type": "string",
+          "default": "",
+          "description": "Default directory for generated PDFs. Leave empty to save in the workspace root."
+        },
+        "codeSubmission.defaultFilename": {
+          "type": "string",
+          "default": "${projectName}_Submission.pdf",
+          "description": "Default PDF output filename template. Supports ${projectName} and ${date}."
+        },
+        "codeSubmission.excludePatterns": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            ".git/**",
+            "node_modules/**",
+            "__pycache__/**",
+            ".venv/**",
+            "venv/**",
+            "dist/**",
+            "build/**",
+            "out/**",
+            ".idea/**",
+            ".vscode/**",
+            "**/__init__.pyc",
+            "**/*.pyc",
+            "**/*.pyo",
+            "**/*.class",
+            "**/*.jar",
+            "**/*.war",
+            "**/*.exe",
+            "**/*.dll",
+            "**/*.so",
+            "**/*.dylib",
+            "**/*.o",
+            "**/*.obj",
+            "**/*.zip",
+            "**/*.tar",
+            "**/*.gz",
+            "**/*.7z",
+            "**/*.rar",
+            "**/*.pdf",
+            "**/*.db",
+            "**/*.sqlite",
+            "**/*.sqlite3",
+            "**/.env",
+            "**/.env.*",
+            "**/*.pem",
+            "**/*.key",
+            "**/*.p12",
+            "**/*.pfx",
+            "**/secrets.*",
+            "**/credentials.*",
+            "**/*secret*",
+            "**/*credential*",
+            "**/.DS_Store",
+            "**/Thumbs.db"
+          ],
+          "description": "Glob patterns for files and folders excluded by default from PDF submissions."
+        },
+        "codeSubmission.includeHiddenFiles": {
+          "type": "boolean",
+          "default": false,
+          "description": "Whether dotfiles and dot-directories are included in discovery by default (unless excluded)."
+        },
+        "codeSubmission.includeLineNumbers": {
+          "type": "boolean",
+          "default": true,
+          "description": "Display line numbers next to source code in the generated PDF."
+        },
+        "codeSubmission.syntaxHighlighting": {
+          "type": "boolean",
+          "default": true,
+          "description": "Apply syntax-aware color highlighting to source code."
+        },
+        "codeSubmission.generateCoverPage": {
+          "type": "boolean",
+          "default": true,
+          "description": "Include a dedicated cover page with submission metadata."
+        },
+        "codeSubmission.generateTableOfContents": {
+          "type": "boolean",
+          "default": true,
+          "description": "Include a table of contents with page references."
+        },
+        "codeSubmission.generateDirectoryTree": {
+          "type": "boolean",
+          "default": true,
+          "description": "Include a formatted project directory structure overview."
+        },
+        "codeSubmission.clickableToc": {
+          "type": "boolean",
+          "default": true,
+          "description": "Make table of contents entries clickable PDF internal links."
+        },
+        "codeSubmission.showHeaderFooter": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show running header and footer with page numbers on content pages."
+        },
+        "codeSubmission.defaultTemplate": {
+          "type": "string",
+          "enum": [
+            "academic",
+            "documentation",
+            "minimal",
+            "code-and-output"
+          ],
+          "enumDescriptions": [
+            "Academic Submission: Cover page, TOC, directory tree, highlighted code, and output screenshots.",
+            "Professional Code Documentation: Clean technical documentation layout with TOC and file tree.",
+            "Minimal Code Export: Direct source code export without cover page or TOC.",
+            "Code + Output Screenshots: Compact code layout paired with prominent output screenshot sections."
+          ],
+          "default": "academic",
+          "description": "Default submission layout template."
+        },
+        "codeSubmission.pageSize": {
+          "type": "string",
+          "enum": [
+            "A4",
+            "Letter"
+          ],
+          "default": "A4",
+          "description": "Default page size for generated PDFs."
+        },
+        "codeSubmission.pageMargins": {
+          "type": "number",
+          "default": 48,
+          "minimum": 24,
+          "maximum": 96,
+          "description": "Page margin size in PDF points (72 pt = 1 inch)."
+        },
+        "codeSubmission.fontSize": {
+          "type": "number",
+          "default": 9.5,
+          "minimum": 6.5,
+          "maximum": 16,
+          "description": "Base code font size in points."
+        },
+        "codeSubmission.codeFont": {
+          "type": "string",
+          "enum": [
+            "DejaVu Sans Mono",
+            "Courier"
+          ],
+          "default": "DejaVu Sans Mono",
+          "description": "Monospace font family used for source code blocks."
+        },
+        "codeSubmission.codeTheme": {
+          "type": "string",
+          "enum": [
+            "github-light",
+            "vs-light",
+            "github-dark",
+            "monokai",
+            "atom-one-dark"
+          ],
+          "default": "github-light",
+          "description": "Syntax highlighting color theme for code blocks."
+        },
+        "codeSubmission.screenshotLayout": {
+          "type": "string",
+          "enum": [
+            "one-per-page",
+            "two-per-page",
+            "compact-grid"
+          ],
+          "default": "one-per-page",
+          "description": "Layout style for output screenshots."
+        },
+        "codeSubmission.maxFileSizeKb": {
+          "type": "number",
+          "default": 512,
+          "minimum": 32,
+          "maximum": 10240,
+          "description": "Maximum size in KB per source file before prompting or skipping very large files."
+        },
+        "codeSubmission.defaultAuthorName": {
+          "type": "string",
+          "default": "",
+          "description": "Default student/author name remembered across submissions."
+        },
+        "codeSubmission.defaultInstitution": {
+          "type": "string",
+          "default": "",
+          "description": "Default institution or organization name."
+        },
+        "codeSubmission.defaultCourse": {
+          "type": "string",
+          "default": "",
+          "description": "Default course or subject name."
+        },
+        "codeSubmission.checkForUpdates": {
+          "type": "boolean",
+          "default": true,
+          "description": "Enable optional update checks against GitHub Releases."
+        },
+        "codeSubmission.notifyForUpdates": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show non-intrusive notifications when a newer GitHub Release is available."
+        },
+        "codeSubmission.checkUpdatesOnStartup": {
+          "type": "boolean",
+          "default": true,
+          "description": "Check for updates automatically when VS Code starts."
+        },
+        "codeSubmission.checkUpdatesPeriodically": {
+          "type": "boolean",
+          "default": false,
+          "description": "Periodically check for updates in the background while VS Code is open."
+        },
+        "codeSubmission.allowManualUpdateChecks": {
+          "type": "boolean",
+          "default": true,
+          "description": "Allow running the manual Check for Updates command."
+        },
+        "codeSubmission.githubRepository": {
+          "type": "string",
+          "default": "sarbeswarbhol/code-submission-pdf",
+          "description": "GitHub repository (owner/repo or full URL) used as the official release source for updates."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "node esbuild.config.mjs",
+    "watch": "node esbuild.config.mjs --watch",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.webview.json --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "package": "vsce package --no-dependencies",
+    "vscode:prepublish": "npm run typecheck && npm run build"
+  },
+  "dependencies": {
+    "@jsquash/webp": "^1.5.0",
+    "dejavu-fonts-ttf": "^2.37.3",
+    "highlight.js": "^11.12.0",
+    "jpeg-js": "^0.4.4",
+    "pdfkit": "^0.21.0",
+    "picomatch": "^4.0.7",
+    "pngjs": "^7.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/pdfkit": "^0.17.3",
+    "@types/pngjs": "^6.0.5",
+    "@types/vscode": "^1.85.0",
+    "@vscode/vsce": "^3.2.2",
+    "esbuild": "^0.28.2",
+    "typescript": "^5.7.2",
+    "vitest": "^4.1.1"
+  }
+}
