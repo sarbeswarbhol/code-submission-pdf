@@ -61,7 +61,7 @@ describe('Bundled dist/extension.js smoke test', () => {
               show: () => undefined,
               dispose: () => undefined
             }),
-            registerTreeDataProvider: (id: string, provider: any) => {
+            registerWebviewViewProvider: (id: string, provider: any) => {
               registeredViews.push({ id, provider });
               return { dispose: () => undefined };
             },
@@ -100,8 +100,24 @@ describe('Bundled dist/extension.js smoke test', () => {
       });
 
       expect(registeredViews.map((v) => v.id)).toContain('codeSubmission.sidebarView');
-      const sidebarChildren = registeredViews[0].provider.getChildren();
-      expect(sidebarChildren.length).toBe(7);
+      let capturedHtml = '';
+      registeredViews[0].provider.resolveWebviewView({
+        webview: {
+          options: {},
+          set html(val: string) {
+            capturedHtml = val;
+          },
+          get html() {
+            return capturedHtml;
+          },
+          asWebviewUri: (u: any) => u.fsPath,
+          cspSource: 'vscode-resource:',
+          onDidReceiveMessage: () => ({ dispose: () => undefined }),
+          postMessage: async () => true
+        },
+        onDidDispose: () => ({ dispose: () => undefined })
+      });
+      expect(capturedHtml).toContain('Generate Submission PDF');
       expect(registeredCommands.has('codeSubmission.generatePdf')).toBe(true);
       expect(registeredCommands.has('codeSubmission.selectFiles')).toBe(true);
       expect(registeredCommands.has('codeSubmission.checkForUpdates')).toBe(true);

@@ -57,6 +57,7 @@
         {
           "id": "codeSubmission.sidebarView",
           "name": "Submission Studio",
+          "type": "webview",
           "icon": "resources/activity-icon.svg"
         }
       ]

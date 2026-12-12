@@ -28,14 +28,19 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     () => runCheckUpdatesCommand(updateService)
   );
 
-  const sidebarProvider = new SidebarViewProvider(controller);
-  const sidebarRegistration = vscode.window.registerTreeDataProvider(
+  const sidebarProvider = new SidebarViewProvider(
+    context.extensionUri,
+    controller,
+    currentVersion
+  );
+  const sidebarRegistration = vscode.window.registerWebviewViewProvider(
     'codeSubmission.sidebarView',
     sidebarProvider
   );
 
   context.subscriptions.push(
     sidebarRegistration,
+    sidebarProvider,
     viewProvider,
     updateService,
     vscode.commands.registerCommand('codeSubmission.generatePdf', () =>
