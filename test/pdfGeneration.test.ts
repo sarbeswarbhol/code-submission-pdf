@@ -158,6 +158,9 @@ describe('PdfGenerationService & SyntaxHighlightService', () => {
 
     expect(second.outputPath).not.toBe(result.outputPath);
     expect(path.basename(second.outputPath)).toBe('AlgoAssignment_Submission_1.pdf');
+    // Minimal export packs both small files onto a single page with zero phantom footer blank pages
+    expect(second.pageCount).toBe(1);
+    expect(result.pageCount).toBe(6);
   });
 
   it('supports cancellation via AbortSignal and handles larger 100-file projects', async () => {

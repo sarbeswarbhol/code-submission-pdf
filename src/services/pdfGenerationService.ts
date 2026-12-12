@@ -93,6 +93,9 @@ export class PdfGenerationService {
     let currentPageIndex = -1;
     const addManagedPage = (): number => {
       doc.addPage();
+      // Disable PDFKit implicit auto-pagination margins so headers/footers never spawn blank pages
+      doc.page.margins.top = 0;
+      doc.page.margins.bottom = 0;
       currentPageIndex++;
       pageNumberMap.push(currentPageIndex);
       return currentPageIndex;
@@ -152,6 +155,8 @@ export class PdfGenerationService {
       if (selectedFiles.length > 0) {
         const codeSectionDest = 'section_source_code';
         let addedCodeHeaderToToc = false;
+        const compactFlow = pdfOptions.template === 'minimal';
+        let currentCodeY: number | undefined;
 
         for (let idx = 0; idx < selectedFiles.length; idx++) {
           this.checkAborted(callbacks?.signal);
@@ -179,7 +184,17 @@ export class PdfGenerationService {
             continue;
           }
 
-          const filePageIdx = addManagedPage();
+          const minHeaderAndLinesH = 26 + 6 + Math.max(6.5, pdfOptions.fontSize || 9.5) * 1.4 * 3;
+          const pageH = doc.page ? doc.page.height : 841.89;
+          const bottomLimit = pageH - margins - 20;
+          const canReusePage =
+            compactFlow &&
+            currentCodeY !== undefined &&
+            currentCodeY + 18 + minHeaderAndLinesH <= bottomLimit;
+
+          const startY = canReusePage ? currentCodeY! + 18 : margins + 22;
+          const filePageIdx = canReusePage ? currentPageIndex : addManagedPage();
+
           const destId = `file_${idx}`;
           doc.addNamedDestination(destId);
 
@@ -202,7 +217,7 @@ export class PdfGenerationService {
             level: 1
           });
 
-          await this.renderSourceFile(
+          currentCodeY = await this.renderSourceFile(
             doc,
             fonts,
             theme,
@@ -210,7 +225,8 @@ export class PdfGenerationService {
             content,
             margins,
             pdfOptions,
-            addManagedPage
+            addManagedPage,
+            startY
           );
 
           // Yield periodically so VS Code extension host remains responsive on large repos
@@ -672,8 +688,9 @@ export class PdfGenerationService {
     rawContent: string,
     margin: number,
     options: PdfOptions,
-    addManagedPage: () => number
-  ): Promise<void> {
+    addManagedPage: () => number,
+    initialY?: number
+  ): Promise<number> {
     const pageW = doc.page.width;
     const pageH = doc.page.height;
     const contentW = pageW - margin * 2;
@@ -694,10 +711,10 @@ export class PdfGenerationService {
     const codePaddingX = 8;
     const codeAvailWidth = contentW - gutterWidth - codePaddingX * 2;
 
-    const drawFileHeader = (continued: boolean): number => {
+    const drawFileHeader = (continued: boolean, headerY = topStart): number => {
       const headerH = 26;
       doc
-        .roundedRect(margin, topStart, contentW, headerH, 4)
+        .roundedRect(margin, headerY, contentW, headerH, 4)
         .fillAndStroke(theme.headerBg, theme.border);
 
       const badge = `${language.toUpperCase()}  •  ${lines.length} lines  •  ${this.formatBytes(file.sizeBytes)}`;
@@ -707,22 +724,22 @@ export class PdfGenerationService {
       const labelText = continued ? `${file.relativePath} (continued)` : file.relativePath;
       doc.font(fonts.monoBold).fontSize(9.5).fillColor(theme.headerText);
       const titleText = this.truncateToWidth(doc, labelText, contentW - badgeW - 24);
-      doc.text(titleText, margin + 10, topStart + 8, { lineBreak: false });
+      doc.text(titleText, margin + 10, headerY + 8, { lineBreak: false });
 
       doc
         .font(fonts.sans)
         .fontSize(8)
         .fillColor(theme.gutterText)
-        .text(badge, margin + contentW - badgeW - 6, topStart + 9, {
+        .text(badge, margin + contentW - badgeW - 6, headerY + 9, {
           width: badgeW,
           align: 'right',
           lineBreak: false
         });
 
-      return topStart + headerH + 6;
+      return headerY + headerH + 6;
     };
 
-    let y = drawFileHeader(false);
+    let y = drawFileHeader(false, initialY ?? topStart);
 
     // Pre-wrap lines so we know exact rows and never clip/truncate any code
     doc.font(fonts.mono).fontSize(fontSize);
@@ -810,6 +827,8 @@ export class PdfGenerationService {
     doc
       .rect(margin, y, contentW, 2)
       .fill(theme.border);
+
+    return y + 2;
   }
 
   private async renderScreenshots(
