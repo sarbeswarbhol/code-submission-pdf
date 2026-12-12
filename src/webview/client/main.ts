@@ -1,4 +1,9 @@
 import { WebviewStatePayload, WebviewTab } from '../shared/protocol';
+import {
+  formatTerminalOutput,
+  TERMINAL_THEMES,
+  TerminalThemeId
+} from '../shared/terminalFormatting';
 
 declare function acquireVsCodeApi(): {
   postMessage(message: unknown): void;
@@ -16,6 +21,7 @@ let expandedFolders = new Set<string>();
 let activePreviewPath: string | null = null;
 let showRulesPanel = false;
 let pendingConfirmAction: (() => void) | null = null;
+let prevScreenshotCount = 0;
 
 function byId<T extends HTMLElement>(id: string): T {
   const el = document.getElementById(id);
@@ -148,10 +154,15 @@ function renderFileTree(): void {
           statusBadge = `<span class="badge" title="Excluded: ${escapeHtml(node.matchedRule || node.exclusionReason || 'rule')}">excluded</span>`;
         }
 
+        const rangeBadge = node.lineRange
+          ? `<span class="badge badge-ok" title="Snippet lines ${node.lineRange.startLine}-${node.lineRange.endLine}">L${node.lineRange.startLine}–${node.lineRange.endLine}</span>`
+          : '';
+
         rows.push(`
           <div class="tree-row ${node.isExcludedByRule && !node.forceIncluded ? 'is-excluded' : ''} ${isActive ? 'active-preview' : ''}" data-file="${escapeHtml(node.relativePath)}" style="padding-left:${pad + 18}px">
             <input type="checkbox" data-file-check="${escapeHtml(node.relativePath)}" ${node.selected ? 'checked' : ''} />
             <span class="tree-name" title="${escapeHtml(node.relativePath)}">${escapeHtml(node.name)}</span>
+            ${rangeBadge}
             ${statusBadge}
             <span class="badge">${formatBytes(node.sizeBytes)}</span>
           </div>
@@ -361,6 +372,12 @@ function renderScreenshots(): void {
       );
     });
   });
+
+  if (items.length > prevScreenshotCount && prevScreenshotCount > 0) {
+    const cards = grid.querySelectorAll<HTMLElement>('.screenshot-card');
+    cards[cards.length - 1]?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+  prevScreenshotCount = items.length;
 }
 
 function syncDetailsInputs(): void {
@@ -555,6 +572,32 @@ function bindEvents(): void {
   byId('btn-refresh-files').addEventListener('click', () => {
     vscode.postMessage({ type: 'refreshFiles' });
   });
+  byId('btn-apply-range').addEventListener('click', () => {
+    if (!activePreviewPath) return;
+    clearError();
+    const startLine = Number((byId('range-start') as HTMLInputElement).value);
+    const endLine = Number((byId('range-end') as HTMLInputElement).value);
+    if (!Number.isInteger(startLine) || !Number.isInteger(endLine) || startLine < 1 || endLine < startLine) {
+      showError('Enter a valid line range (Start >= 1 and End >= Start).');
+      return;
+    }
+    vscode.postMessage({
+      type: 'setFileLineRange',
+      relativePath: activePreviewPath,
+      range: { startLine, endLine }
+    });
+    vscode.postMessage({ type: 'previewFile', relativePath: activePreviewPath });
+  });
+  byId('btn-clear-range').addEventListener('click', () => {
+    if (!activePreviewPath) return;
+    clearError();
+    vscode.postMessage({
+      type: 'setFileLineRange',
+      relativePath: activePreviewPath,
+      range: null
+    });
+    vscode.postMessage({ type: 'previewFile', relativePath: activePreviewPath });
+  });
   byId('btn-toggle-rules').addEventListener('click', () => {
     showRulesPanel = !showRulesPanel;
     renderRulesDrawer();
@@ -585,6 +628,80 @@ function bindEvents(): void {
   // Screenshots
   byId('btn-add-screenshots').addEventListener('click', () => {
     vscode.postMessage({ type: 'pickScreenshots' });
+  });
+
+  // Toggle Terminal Text -> Screenshot Image generator card
+  byId('btn-toggle-terminal-gen').addEventListener('click', () => {
+    const card = byId('terminal-gen-card');
+    card.style.display = card.style.display === 'none' ? 'flex' : 'none';
+  });
+  byId('btn-close-terminal-gen').addEventListener('click', () => {
+    byId('terminal-gen-card').style.display = 'none';
+  });
+  byId('btn-paste-term-text').addEventListener('click', async () => {
+    try {
+      const clipText = await navigator.clipboard.readText();
+      if (clipText) {
+        (byId('term-output-text') as HTMLTextAreaElement).value = clipText;
+      } else {
+        showError('Clipboard has no text. Copy terminal text with Ctrl+C and paste into the box.');
+      }
+    } catch {
+      showError('Clipboard read blocked—click inside the text box and press Ctrl+V directly.');
+    }
+  });
+  byId('btn-render-terminal-ss').addEventListener('click', () => {
+    clearError();
+    const text = (byId('term-output-text') as HTMLTextAreaElement).value;
+    if (!text.trim()) {
+      showError('Paste or enter terminal output text first.');
+      return;
+    }
+    const title = (byId('term-title') as HTMLInputElement).value.trim() || 'Terminal Output';
+    const themeId = ((byId('term-theme') as HTMLSelectElement).value || 'vscode-dark') as TerminalThemeId;
+    const dataUrl = renderTerminalToPngDataUrl(text, title, themeId);
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+    vscode.postMessage({
+      type: 'dropScreenshot',
+      fileName: `terminal_${stamp}.png`,
+      dataUrl,
+      section: 'Program Output',
+      caption: title
+    });
+    (byId('term-output-text') as HTMLTextAreaElement).value = '';
+    byId('terminal-gen-card').style.display = 'none';
+  });
+
+  // Direct Clipboard Image Paste (Ctrl+V / Cmd+V)
+  document.addEventListener('paste', (e: ClipboardEvent) => {
+    const items = Array.from(e.clipboardData?.items ?? []);
+    const imageItem = items.find((item) => item.type.startsWith('image/'));
+    const directImageFile = Array.from(e.clipboardData?.files ?? []).find((f) =>
+      f.type.startsWith('image/')
+    );
+    const blob = imageItem?.getAsFile() ?? directImageFile;
+    if (!blob) {
+      return; // Allow normal text pasting in inputs/textareas
+    }
+    e.preventDefault();
+    const mimeType = imageItem?.type || blob.type || 'image/png';
+    const ext = mimeType.split('/')[1]?.replace('jpeg', 'jpg') || 'png';
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        vscode.postMessage({
+          type: 'dropScreenshot',
+          fileName: `clipboard_${stamp}.${ext}`,
+          dataUrl: reader.result,
+          section: 'Program Output'
+        });
+        if (activeTab !== 'screenshots') {
+          switchTab('screenshots');
+        }
+      }
+    };
+    reader.readAsDataURL(blob);
   });
 
   const dropzone = byId('screenshot-dropzone');
@@ -729,6 +846,9 @@ window.addEventListener('message', (event) => {
       syncDetailsInputs();
       syncSettingsInputs();
       if (activeTab === 'settings') renderLivePreview();
+      if (activePreviewPath) {
+        vscode.postMessage({ type: 'previewFile', relativePath: activePreviewPath });
+      }
       break;
 
     case 'switchTab':
@@ -739,14 +859,41 @@ window.addEventListener('message', (event) => {
       }
       break;
 
-    case 'filePreview':
+    case 'filePreview': {
       byId('preview-file-path').textContent = msg.relativePath;
+      const rangeBar = byId('line-range-bar');
+      const codeBox = byId('preview-code-box');
+      if (msg.theme) {
+        codeBox.style.background = msg.theme.background;
+        codeBox.style.color = msg.theme.defaultText;
+        codeBox.style.borderColor = msg.theme.border;
+      }
       if (msg.error) {
-        byId('preview-code-box').innerHTML = `<span style="color:var(--cs-muted);">${escapeHtml(msg.error)}</span>`;
+        rangeBar.style.display = 'none';
+        codeBox.innerHTML = `<span style="color:var(--cs-muted);">${escapeHtml(msg.error)}</span>`;
       } else {
-        byId('preview-code-box').innerHTML = msg.html;
+        rangeBar.style.display = 'flex';
+        const total = Number(msg.lineCount) || 1;
+        const activeRange =
+          msg.lineRange || state?.selectionState?.lineRanges?.[msg.relativePath] || null;
+        (byId('range-start') as HTMLInputElement).value = String(activeRange?.startLine ?? 1);
+        (byId('range-end') as HTMLInputElement).value = String(activeRange?.endLine ?? total);
+
+        const gutterColor = msg.theme?.gutterText || '#64748B';
+        const htmlLines = String(msg.html || '').split('\n');
+        const gutterW = Math.max(2, String(htmlLines.length).length);
+        codeBox.innerHTML = htmlLines
+          .map((lineHtml: string, idx: number) => {
+            const ln = idx + 1;
+            const inRange = !activeRange || (ln >= activeRange.startLine && ln <= activeRange.endLine);
+            const dimStyle = inRange ? '' : 'opacity:0.35;';
+            const numLabel = String(ln).padStart(gutterW, ' ');
+            return `<span style="${dimStyle}"><span style="color:${gutterColor};user-select:none;margin-right:10px;">${numLabel}</span>${lineHtml}</span>`;
+          })
+          .join('\n');
       }
       break;
+    }
 
     case 'conflictPrompt': {
       const c = msg.conflict;
@@ -784,6 +931,81 @@ window.addEventListener('message', (event) => {
       break;
   }
 });
+
+function renderTerminalToPngDataUrl(
+  rawText: string,
+  title: string,
+  themeId: TerminalThemeId
+): string {
+  const theme = TERMINAL_THEMES[themeId] ?? TERMINAL_THEMES['vscode-dark'];
+  const { lines, maxLineChars } = formatTerminalOutput(rawText, themeId, 96);
+
+  const scale = 2; // High-DPI 2x PNG for crisp PDF text
+  const fontSize = 14;
+  const lineHeight = 21;
+  const padX = 20;
+  const padY = 16;
+  const titleBarH = 34;
+
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d')!;
+  ctx.font = `${fontSize}px Consolas, "DejaVu Sans Mono", "Courier New", monospace`;
+  const charW = ctx.measureText('M').width || 8.4;
+
+  const minWidth = 560;
+  const maxWidth = 1040;
+  const logicalW = Math.min(
+    maxWidth,
+    Math.max(minWidth, Math.ceil(Math.max(maxLineChars, title.length + 10) * charW + padX * 2))
+  );
+  const logicalH = titleBarH + padY * 2 + Math.max(1, lines.length) * lineHeight;
+
+  canvas.width = logicalW * scale;
+  canvas.height = logicalH * scale;
+  ctx.scale(scale, scale);
+
+  // Outer terminal background
+  ctx.fillStyle = theme.bg;
+  ctx.fillRect(0, 0, logicalW, logicalH);
+
+  // Title bar
+  ctx.fillStyle = theme.headerBg;
+  ctx.fillRect(0, 0, logicalW, titleBarH);
+  ctx.fillStyle = theme.border;
+  ctx.fillRect(0, titleBarH - 1, logicalW, 1);
+
+  // Window control dots
+  const dots = ['#FF5F56', '#FFBD2E', '#27C93F'];
+  dots.forEach((color, idx) => {
+    ctx.beginPath();
+    ctx.arc(16 + idx * 18, titleBarH / 2, 5.5, 0, Math.PI * 2);
+    ctx.fillStyle = color;
+    ctx.fill();
+  });
+
+  // Title text
+  ctx.font = `600 12px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+  ctx.fillStyle = theme.titleFg;
+  ctx.textBaseline = 'middle';
+  ctx.fillText(title, 76, titleBarH / 2, logicalW - 96);
+
+  // Terminal lines
+  ctx.textBaseline = 'top';
+  let y = titleBarH + padY;
+  for (const row of lines) {
+    let x = padX;
+    for (const span of row) {
+      if (!span.text) continue;
+      ctx.font = `${span.bold ? '700 ' : ''}${fontSize}px Consolas, "DejaVu Sans Mono", "Courier New", monospace`;
+      ctx.fillStyle = span.color;
+      ctx.fillText(span.text, x, y);
+      x += ctx.measureText(span.text).width;
+    }
+    y += lineHeight;
+  }
+
+  return canvas.toDataURL('image/png');
+}
 
 document.addEventListener('DOMContentLoaded', () => {
   bindEvents();

@@ -4,6 +4,7 @@ node_modules/**
 src/**
 test/**
 esbuild.config.mjs
+**/*.pdf
 tsconfig.json
 tsconfig.webview.json
 vitest.config.mts

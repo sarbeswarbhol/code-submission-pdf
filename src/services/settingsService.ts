@@ -1,3 +1,5 @@
+import * as os from 'node:os';
+import * as path from 'node:path';
 import * as vscode from 'vscode';
 import {
   DEFAULT_EXCLUDE_PATTERNS,
@@ -158,7 +160,8 @@ export class SettingsService {
       excludedPaths: saved?.excludedPaths ?? [],
       includePatterns: saved?.includePatterns ?? [],
       excludePatterns: saved?.excludePatterns ?? settings.excludePatterns,
-      forceIncludedPaths: saved?.forceIncludedPaths ?? []
+      forceIncludedPaths: saved?.forceIncludedPaths ?? [],
+      lineRanges: saved?.lineRanges ?? {}
     };
   }
 
@@ -184,6 +187,11 @@ export class SettingsService {
 
   public async saveMetadata(metadata: SubmissionMetadata): Promise<void> {
     await this.context.workspaceState.update(METADATA_STATE_KEY, metadata);
+  }
+
+  public getScreenshotCacheDir(): string {
+    const base = this.context.globalStorageUri?.fsPath || path.join(os.tmpdir(), 'codesubmission-pdf');
+    return path.join(base, 'screenshots');
   }
 
   public getSavedScreenshots(): ScreenshotItem[] {

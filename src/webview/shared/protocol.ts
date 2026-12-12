@@ -17,6 +17,7 @@ export interface WebviewStatePayload {
     includePatterns: string[];
     excludePatterns: string[];
     forceIncludedPaths: string[];
+    lineRanges?: Record<string, { startLine: number; endLine: number }>;
   };
   screenshots: any[];
   metadata: Record<string, string>;

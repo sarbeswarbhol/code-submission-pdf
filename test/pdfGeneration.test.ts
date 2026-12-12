@@ -247,4 +247,56 @@ describe('PdfGenerationService & SyntaxHighlightService', () => {
       )
     ).rejects.toThrow(/cancelled/i);
   });
+
+  it('renders only the selected line range snippet while preserving original line numbers', async () => {
+    const bigContent = Array.from({ length: 120 }, (_, i) => `console.log("line_${i + 1}");`).join('\n');
+    await fs.promises.writeFile(path.join(tmpDir, 'big.js'), bigContent);
+
+    const exclusionSvc = new ExclusionService(DEFAULT_EXCLUDE_PATTERNS, false);
+    const discoverySvc = new FileDiscoveryService(exclusionSvc);
+    const discovered = await discoverySvc.discoverWorkspace(tmpDir, { maxFileSizeKb: 512 });
+    discovered.flatFiles[0].lineRange = { startLine: 45, endLine: 60 };
+
+    const pdfSvc = new PdfGenerationService(new SyntaxHighlightService(), new ScreenshotService());
+    const result = await pdfSvc.generatePdf({
+      workspaceRoot: tmpDir,
+      metadata: {
+        projectName: 'SnippetDemo',
+        assignmentTitle: 'Snippet Demo',
+        studentName: 'Tester',
+        registrationNumber: '',
+        courseName: '',
+        institutionName: '',
+        submissionDate: '2026-12-13',
+        projectDescription: '',
+        additionalNotes: ''
+      },
+      files: discovered.flatFiles,
+      selectionState: {
+        includedPaths: [],
+        excludedPaths: [],
+        includePatterns: [],
+        excludePatterns: [...DEFAULT_EXCLUDE_PATTERNS],
+        forceIncludedPaths: [],
+        lineRanges: { 'big.js': { startLine: 45, endLine: 60 } }
+      },
+      screenshots: [],
+      pdfOptions: createDefaultPdfOptions({
+        template: 'minimal',
+        generateCoverPage: false,
+        generateTableOfContents: false,
+        generateDirectoryTree: false
+      }),
+      output: {
+        outputDirectory: outDir,
+        filename: 'SnippetDemo.pdf',
+        overwriteExisting: true
+      }
+    });
+
+    // 16 lines fit cleanly on a single page (whereas all 120 lines would span 3 pages)
+    expect(result.pageCount).toBe(1);
+    expect(result.includedFilesCount).toBe(1);
+    expect(fs.existsSync(result.outputPath)).toBe(true);
+  });
 });

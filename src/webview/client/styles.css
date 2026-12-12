@@ -182,13 +182,16 @@ button:disabled {
 
 .tab-panel {
   display: none;
-  height: 100%;
 }
 
 .tab-panel.active {
   display: flex;
   flex-direction: column;
   gap: 14px;
+}
+
+#tab-files.active {
+  height: 100%;
 }
 
 /* Split layout for Files */
@@ -213,6 +216,7 @@ button:disabled {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  flex-shrink: 0;
 }
 
 .card-header {
@@ -381,6 +385,7 @@ textarea:focus {
   padding: 22px;
   text-align: center;
   background: var(--cs-card-bg);
+  flex-shrink: 0;
   transition: border-color 0.15s ease, background 0.15s ease;
 }
 
@@ -393,6 +398,7 @@ textarea:focus {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
   gap: 12px;
+  flex-shrink: 0;
 }
 
 .screenshot-card {

@@ -125,6 +125,10 @@ export class SubmissionViewProvider {
           break;
         }
 
+        case 'setFileLineRange':
+          await this.controller.setFileLineRange(msg.relativePath, msg.range ?? null);
+          break;
+
         case 'addExcludePattern':
           await this.controller.addExcludePattern(msg.pattern);
           break;
@@ -160,7 +164,12 @@ export class SubmissionViewProvider {
         }
 
         case 'dropScreenshot':
-          await this.controller.addScreenshotFromDrop(msg.fileName, msg.dataUrl);
+          await this.controller.addScreenshotFromDrop(
+            msg.fileName,
+            msg.dataUrl,
+            msg.section,
+            msg.caption
+          );
           break;
 
         case 'updateScreenshot':
@@ -353,8 +362,16 @@ export class SubmissionViewProvider {
           </div>
 
           <div class="card">
-            <div class="card-header">
-              <span id="preview-file-path">File Preview</span>
+            <div class="card-header" style="flex-wrap:wrap;gap:6px;">
+              <span id="preview-file-path" style="flex:1;min-width:140px;overflow:hidden;text-overflow:ellipsis;">File Preview</span>
+              <div id="line-range-bar" style="display:none;align-items:center;gap:5px;font-weight:400;font-size:11.5px;">
+                <span style="color:var(--cs-muted);">Lines:</span>
+                <input type="number" id="range-start" min="1" style="width:66px;padding:3px 6px;" title="Start line (1-based)" />
+                <span>–</span>
+                <input type="number" id="range-end" min="1" style="width:66px;padding:3px 6px;" title="End line (inclusive)" />
+                <button class="btn-secondary btn-sm" id="btn-apply-range">Apply Range</button>
+                <button class="btn-secondary btn-sm" id="btn-clear-range" title="Reset to full file">Full File</button>
+              </div>
             </div>
             <div class="card-body">
               <pre class="code-preview" id="preview-code-box">Select a file from the tree on the left to inspect its contents before including it.</pre>
@@ -367,9 +384,48 @@ export class SubmissionViewProvider {
       <section class="tab-panel" id="tab-screenshots">
         <div class="dropzone" id="screenshot-dropzone">
           <div style="font-weight:600;font-size:14px;margin-bottom:6px;">Add Program Output &amp; Execution Screenshots</div>
-          <div style="color:var(--cs-muted);margin-bottom:12px;">Drag &amp; drop PNG, JPG, JPEG, or WebP images here, or pick files from your computer.</div>
-          <button class="btn-primary" id="btn-add-screenshots">Browse &amp; Add Screenshots</button>
+          <div style="color:var(--cs-muted);margin-bottom:12px;">
+            Drag &amp; drop PNG, JPG, JPEG, or WebP images here, press <strong>Ctrl+V</strong> (or <strong>Cmd+V</strong>) to paste a screenshot from clipboard, or browse files.
+          </div>
+          <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">
+            <button class="btn-primary" id="btn-add-screenshots">Browse &amp; Add Screenshots</button>
+            <button class="btn-secondary" id="btn-toggle-terminal-gen">Terminal Text → Screenshot Image</button>
+          </div>
         </div>
+
+        <div class="card" id="terminal-gen-card" style="display:none;">
+          <div class="card-header">
+            <span>Generate Terminal Screenshot from Output Text</span>
+            <button class="btn-sm btn-secondary" id="btn-close-terminal-gen">Close</button>
+          </div>
+          <div class="card-body" style="display:flex;flex-direction:column;gap:10px;">
+            <div class="form-grid">
+              <div class="field">
+                <label for="term-title">Terminal Title / Command (Optional)</label>
+                <input type="text" id="term-title" value="Terminal — Program Output" placeholder="e.g. Terminal — python main.py" />
+              </div>
+              <div class="field">
+                <label for="term-theme">Terminal Theme</label>
+                <select id="term-theme">
+                  <option value="vscode-dark">VS Code Dark+</option>
+                  <option value="github-dark">GitHub Dark</option>
+                  <option value="light">Clean Light</option>
+                </select>
+              </div>
+            </div>
+            <div class="field">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+                <label for="term-output-text">Paste Copied Terminal Output (from Ctrl+C in VS Code Terminal)</label>
+                <button class="btn-sm btn-secondary" id="btn-paste-term-text">Paste Clipboard Text</button>
+              </div>
+              <textarea id="term-output-text" rows="6" placeholder="$ python main.py&#10;Hello, World!&#10;Process finished with exit code 0"></textarea>
+            </div>
+            <div style="display:flex;justify-content:flex-end;gap:8px;">
+              <button class="btn-primary" id="btn-render-terminal-ss">Render &amp; Attach Terminal PNG</button>
+            </div>
+          </div>
+        </div>
+
         <div class="screenshot-grid" id="screenshots-grid"></div>
       </section>
 

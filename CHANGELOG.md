@@ -5,6 +5,18 @@ All notable changes to **CodeSubmission PDF** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.4] - 2026-12-13
+
+### Added
+- **Direct Clipboard Image Paste (`Ctrl+V` / `Cmd+V`)**: Paste snipped or copied screenshots directly into **2. Output Screenshots** without saving temporary files first.
+- **Terminal Text → Terminal Screenshot PNG Generator**: Convert copied terminal output text into 2× high-DPI PNG screenshots with SGR ANSI color parsing, line wrapping, and 3 themes (`VS Code Dark+`, `GitHub Dark`, `Clean Light`).
+- **File Line-Range / Snippet Selection**: Select custom 1-based line ranges (`Start`–`End`) per file in the File Preview pane with dimmed out-of-range preview lines, tree badges, and original line numbers preserved in generated PDFs.
+
+### Fixed
+- Fixed flexbox layout collapsing multiple screenshots and the terminal generator card in **2. Output Screenshots**, and cached pasted/dropped/terminal images under `globalStorageUri/screenshots`.
+- Fixed File Preview contrast on dark VS Code themes by applying the active `codeTheme` background, border, gutter, and text colors.
+- Excluded generated `*.pdf` files from `.gitignore` and `.vscodeignore`.
+
 ## [1.0.3] - 2026-12-12
 
 ### Added

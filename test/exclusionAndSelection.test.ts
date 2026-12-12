@@ -133,4 +133,34 @@ describe('ExclusionService & FileSelectionService', () => {
     expect(resolveSafeWorkspacePath(tmpDir, 'subdir/../../etc/passwd')).toBeNull();
     expect(resolveSafeWorkspacePath(tmpDir, 'safe/file.ts')).not.toBeNull();
   });
+
+  it('sets, validates, applies, and clears per-file line range snippets', async () => {
+    await fs.promises.mkdir(path.join(tmpDir, 'src'), { recursive: true });
+    await fs.promises.writeFile(path.join(tmpDir, 'src', 'long.ts'), 'l1\nl2\nl3\nl4\nl5\n');
+
+    const exclusionSvc = new ExclusionService(DEFAULT_EXCLUDE_PATTERNS, false);
+    const discoverySvc = new FileDiscoveryService(exclusionSvc);
+    const selectionSvc = new FileSelectionService(exclusionSvc);
+    const discovered = await discoverySvc.discoverWorkspace(tmpDir, { maxFileSizeKb: 512 });
+
+    let state: FileSelectionState = {
+      includedPaths: [],
+      excludedPaths: [],
+      includePatterns: [],
+      excludePatterns: [...DEFAULT_EXCLUDE_PATTERNS],
+      forceIncludedPaths: []
+    };
+
+    expect(() =>
+      selectionSvc.setFileLineRange(state, 'src/long.ts', { startLine: 10, endLine: 3 })
+    ).toThrow(/valid integers/i);
+
+    state = selectionSvc.setFileLineRange(state, 'src/long.ts', { startLine: 2, endLine: 4 });
+    let applied = selectionSvc.applySelectionState(discovered.tree, state);
+    expect(applied.flatFiles[0].lineRange).toEqual({ startLine: 2, endLine: 4 });
+
+    state = selectionSvc.setFileLineRange(state, 'src/long.ts', null);
+    applied = selectionSvc.applySelectionState(discovered.tree, state);
+    expect(applied.flatFiles[0].lineRange).toBeUndefined();
+  });
 });

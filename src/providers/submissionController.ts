@@ -1,7 +1,8 @@
+import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as crypto from 'node:crypto';
 import * as vscode from 'vscode';
-import { FileEntry, FileSelectionState, SelectionSummary } from '../models/fileEntry';
+import { FileEntry, FileSelectionState, LineRange, SelectionSummary } from '../models/fileEntry';
 import { ScreenshotItem, ScreenshotSection } from '../models/screenshot';
 import {
   DEFAULT_EXCLUDE_PATTERNS,
@@ -283,23 +284,43 @@ export class SubmissionController {
     this.recomputeSelection();
   }
 
+  public async setFileLineRange(relativePath: string, range: LineRange | null): Promise<void> {
+    this.selectionState = this.selectionService.setFileLineRange(
+      this.selectionState,
+      relativePath,
+      range
+    );
+    await this.settingsService.saveSelectionState(this.selectionState);
+    this.recomputeSelection();
+  }
+
   public async previewFile(relativePath: string) {
     const root = this.getWorkspaceRoot();
+    const theme = this.syntaxService.getTheme(this.pdfOptions.codeTheme);
     if (!root) {
-      return { relativePath, html: '', error: 'No workspace open.' };
+      return { relativePath, html: '', lineCount: 0, theme, error: 'No workspace open.' };
     }
     const preview = await this.selectionService.readFilePreview(root, relativePath);
     if (preview.error) {
-      return { relativePath, html: '', error: preview.error };
+      return { relativePath, html: '', lineCount: 0, theme, error: preview.error };
     }
     const html = this.syntaxService.highlightToHtml(
       preview.content,
       relativePath,
       this.pdfOptions.codeTheme
     );
+    const posix = toPosixPath(relativePath);
     return {
       relativePath,
       html: preview.truncated ? `${html}\n\n/* ... preview truncated at 128 KB ... */` : html,
+      lineCount: preview.lineCount,
+      lineRange: this.selectionState.lineRanges?.[posix],
+      theme: {
+        background: theme.background,
+        border: theme.border,
+        defaultText: theme.defaultText,
+        gutterText: theme.gutterText
+      },
       error: undefined
     };
   }
@@ -317,14 +338,37 @@ export class SubmissionController {
     this.onDidChangeEmitter.fire();
   }
 
-  public async addScreenshotFromDrop(fileName: string, dataUrl: string): Promise<void> {
+  public async addScreenshotFromDrop(
+    fileName: string,
+    dataUrl: string,
+    section: ScreenshotSection = 'Program Output',
+    caption?: string
+  ): Promise<void> {
     const item = await this.screenshotService.createFromBase64(
       fileName,
       dataUrl,
-      'Program Output',
+      section,
       this.screenshots.length
     );
-    this.screenshots.push(item);
+    if (caption && caption.trim()) {
+      item.caption = caption.trim();
+    }
+
+    // Persist dropped/pasted/terminal image to extension storage so workspaceState stays lightweight
+    try {
+      const cacheDir = this.settingsService.getScreenshotCacheDir();
+      await fs.promises.mkdir(cacheDir, { recursive: true });
+      const ext =
+        item.mimeType === 'image/jpeg' ? '.jpg' : item.mimeType === 'image/webp' ? '.webp' : '.png';
+      const diskPath = path.join(cacheDir, `${item.id}${ext}`);
+      const rawBase64 = (item.base64Data || '').replace(/^data:[^;]+;base64,/, '');
+      await fs.promises.writeFile(diskPath, Buffer.from(rawBase64, 'base64'));
+      item.sourcePath = diskPath;
+    } catch (err) {
+      logger.warn(`Unable to cache screenshot to disk: ${(err as Error).message}`);
+    }
+
+    this.screenshots = [...this.screenshots, item];
     await this.settingsService.saveScreenshots(this.screenshots);
     this.onDidChangeEmitter.fire();
   }

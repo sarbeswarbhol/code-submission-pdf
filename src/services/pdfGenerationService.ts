@@ -209,8 +209,11 @@ export class PdfGenerationService {
             addedCodeHeaderToToc = true;
           }
 
+          const rangeSuffix = file.lineRange
+            ? ` (L${file.lineRange.startLine}-${file.lineRange.endLine})`
+            : '';
           tocRecords.push({
-            title: file.relativePath,
+            title: `${file.relativePath}${rangeSuffix}`,
             subtitle: `${this.formatBytes(file.sizeBytes)}`,
             pageIndex: filePageIdx,
             destId,
@@ -697,17 +700,26 @@ export class PdfGenerationService {
     const topStart = margin + 22;
     const bottomLimit = pageH - margin - 20;
 
-    const { language, lines } = this.syntaxService.highlightToLines(
+    const { language, lines: allLines } = this.syntaxService.highlightToLines(
       rawContent,
       file.relativePath,
       options.codeTheme,
       options.syntaxHighlighting
     );
 
+    const totalFileLines = allLines.length;
+    const startLineNum = file.lineRange
+      ? Math.max(1, Math.min(totalFileLines, Math.floor(file.lineRange.startLine)))
+      : 1;
+    const endLineNum = file.lineRange
+      ? Math.max(startLineNum, Math.min(totalFileLines, Math.floor(file.lineRange.endLine)))
+      : totalFileLines;
+    const lines = file.lineRange ? allLines.slice(startLineNum - 1, endLineNum) : allLines;
+
     const fontSize = Math.max(6.5, Math.min(16, options.fontSize || 9.5));
     const lineHeight = fontSize * 1.4;
     const showLineNums = options.includeLineNumbers;
-    const gutterWidth = showLineNums ? Math.max(30, String(lines.length).length * (fontSize * 0.65) + 14) : 10;
+    const gutterWidth = showLineNums ? Math.max(30, String(endLineNum).length * (fontSize * 0.65) + 14) : 10;
     const codePaddingX = 8;
     const codeAvailWidth = contentW - gutterWidth - codePaddingX * 2;
 
@@ -717,11 +729,17 @@ export class PdfGenerationService {
         .roundedRect(margin, headerY, contentW, headerH, 4)
         .fillAndStroke(theme.headerBg, theme.border);
 
-      const badge = `${language.toUpperCase()}  •  ${lines.length} lines  •  ${this.formatBytes(file.sizeBytes)}`;
+      const lineSummary = file.lineRange
+        ? `lines ${startLineNum}-${endLineNum} of ${totalFileLines}`
+        : `${totalFileLines} lines`;
+      const badge = `${language.toUpperCase()}  •  ${lineSummary}  •  ${this.formatBytes(file.sizeBytes)}`;
       doc.font(fonts.sans).fontSize(8);
       const badgeW = doc.widthOfString(badge) + 12;
 
-      const labelText = continued ? `${file.relativePath} (continued)` : file.relativePath;
+      const baseLabel = file.lineRange
+        ? `${file.relativePath} (lines ${startLineNum}-${endLineNum})`
+        : file.relativePath;
+      const labelText = continued ? `${baseLabel} (continued)` : baseLabel;
       doc.font(fonts.monoBold).fontSize(9.5).fillColor(theme.headerText);
       const titleText = this.truncateToWidth(doc, labelText, contentW - badgeW - 24);
       doc.text(titleText, margin + 10, headerY + 8, { lineBreak: false });
@@ -813,7 +831,7 @@ export class PdfGenerationService {
           y = drawFileHeader(true);
         }
 
-        const label = wrapIdx === 0 ? String(lineIdx + 1) : '↳';
+        const label = wrapIdx === 0 ? String(startLineNum + lineIdx) : '↳';
         renderCodeRow(wrappedRows[wrapIdx], label, y);
         y += lineHeight;
       }

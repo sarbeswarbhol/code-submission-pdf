@@ -2,7 +2,7 @@
   "name": "code-submission-pdf",
   "displayName": "CodeSubmission PDF",
   "description": "Generate professional, syntax-highlighted PDF submissions of any coding project with interactive file selection, output screenshots, and customizable templates.",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "publisher": "codesubmission",
   "license": "MIT",
   "homepage": "https://github.com/sarbeswarbhol/code-submission-pdf",

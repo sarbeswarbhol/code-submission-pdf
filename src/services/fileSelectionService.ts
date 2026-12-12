@@ -3,6 +3,7 @@ import * as path from 'node:path';
 import {
   FileEntry,
   FileSelectionState,
+  LineRange,
   SelectionConflict,
   SelectionSummary
 } from '../models/fileEntry';
@@ -85,7 +86,8 @@ export class FileSelectionService {
               : evalResult.reason,
           matchedRule: evalResult.matchedRule,
           forceIncluded,
-          selected
+          selected,
+          lineRange: state.lineRanges?.[rel]
         };
         flatFiles.push(updated);
         return updated;
@@ -263,6 +265,32 @@ export class FileSelectionService {
         forceIncludedPaths: Array.from(forceSet)
       }
     };
+  }
+
+  /**
+   * Set or clear a 1-based inclusive line range snippet for a specific file.
+   */
+  public setFileLineRange(
+    state: FileSelectionState,
+    relativePath: string,
+    range: LineRange | null
+  ): FileSelectionState {
+    const posix = toPosixPath(relativePath);
+    const nextRanges: Record<string, LineRange> = { ...(state.lineRanges ?? {}) };
+
+    if (!range) {
+      delete nextRanges[posix];
+      return { ...state, lineRanges: nextRanges };
+    }
+
+    const startLine = Math.floor(range.startLine);
+    const endLine = Math.floor(range.endLine);
+    if (!Number.isFinite(startLine) || !Number.isFinite(endLine) || startLine < 1 || endLine < startLine) {
+      throw new Error('Line range must use valid integers with Start >= 1 and End >= Start.');
+    }
+
+    nextRanges[posix] = { startLine, endLine };
+    return { ...state, lineRanges: nextRanges };
   }
 
   /**
