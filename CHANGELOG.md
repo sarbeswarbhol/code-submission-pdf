@@ -5,6 +5,18 @@ All notable changes to **CodeSubmission PDF** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.3] - 2026-12-12
+
+### Added
+- Upgraded the Activity Bar **Submission Studio** sidebar into a styled, VS Code theme-aware Webview dashboard (`WebviewViewProvider`) featuring a hero header card, live 2×2 stat tiles (selected files, excluded files, screenshots, code size), 1-click PDF template switcher, numbered workflow step cards, and quick Settings/Updates actions.
+- Updated bundled extension smoke test to verify `registerWebviewViewProvider` registration and sidebar HTML rendering.
+
+## [1.0.2] - 2026-12-12
+
+### Fixed
+- Eliminated phantom blank extra pages caused by PDFKit's implicit bottom-margin auto-pagination when stamping headers and footers.
+- Updated **Minimal Code Export** (`minimal` template) to flow source files continuously across pages instead of forcing a page break before every file.
+
 ## [1.0.1] - 2026-12-12
 
 ### Fixed
