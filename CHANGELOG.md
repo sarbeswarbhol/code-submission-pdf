@@ -5,6 +5,11 @@ All notable changes to **CodeSubmission PDF** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.5] - 2026-12-13
+
+### Improved
+- Upgraded **Live Submission Preview** in **4. PDF Settings & Preview** with a real-time page size/margin/page-count estimator bar, full cover page metadata table, running header/footer preview, theme-matched syntax/plain code preview with line numbers & line-range support, screenshot layout preview (`one-per-page`, `two-per-page`, `compact-grid`), and instant `input` updates.
+
 ## [1.0.4] - 2026-12-13
 
 ### Added

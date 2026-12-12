@@ -465,17 +465,57 @@ export class SubmissionController {
     let sampleCodePreview: WebviewStatePayload['sampleCodePreview'];
     if (selectedFiles.length > 0 && root) {
       const sampleFile = selectedFiles[0];
-      const preview = await this.selectionService.readFilePreview(root, sampleFile.relativePath, 4096);
+      const preview = await this.selectionService.readFilePreview(root, sampleFile.relativePath, 16384);
       if (!preview.error) {
-        const snippet = preview.content.split(/\r?\n/).slice(0, 22).join('\n');
+        const theme = this.syntaxService.getTheme(this.pdfOptions.codeTheme);
+        const allLines = preview.content.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
+        const range = sampleFile.lineRange;
+        const startLine = range
+          ? Math.max(1, Math.min(allLines.length, range.startLine))
+          : 1;
+        const endLine = range
+          ? Math.min(allLines.length, Math.max(startLine, Math.min(range.endLine, startLine + 24)))
+          : Math.min(allLines.length, 22);
+
+        let html = '';
+        if (this.pdfOptions.syntaxHighlighting) {
+          const fullHtmlLines = this.syntaxService
+            .highlightToHtml(
+              allLines.slice(0, endLine).join('\n'),
+              sampleFile.relativePath,
+              this.pdfOptions.codeTheme
+            )
+            .split('\n');
+          html = fullHtmlLines.slice(startLine - 1, endLine).join('\n');
+        } else {
+          html = allLines
+            .slice(startLine - 1, endLine)
+            .map((line) => {
+              const escaped = line
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;');
+              return `<span style="color:${theme.defaultText}">${escaped}</span>`;
+            })
+            .join('\n');
+        }
+
         sampleCodePreview = {
           relativePath: sampleFile.relativePath,
-          html: this.syntaxService.highlightToHtml(
-            snippet,
-            sampleFile.relativePath,
-            this.pdfOptions.codeTheme
-          ),
-          lineCount: preview.lineCount
+          html,
+          lineCount: preview.lineCount,
+          startLine,
+          endLine,
+          hasLineRange: Boolean(range),
+          theme: {
+            background: theme.background,
+            border: theme.border,
+            gutterBg: theme.gutterBg,
+            gutterText: theme.gutterText,
+            defaultText: theme.defaultText,
+            headerBg: theme.headerBg,
+            headerText: theme.headerText
+          }
         };
       }
     }

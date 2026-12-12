@@ -33,5 +33,17 @@ export interface WebviewStatePayload {
     relativePath: string;
     html: string;
     lineCount: number;
+    startLine: number;
+    endLine: number;
+    hasLineRange: boolean;
+    theme: {
+      background: string;
+      border: string;
+      gutterBg: string;
+      gutterText: string;
+      defaultText: string;
+      headerBg: string;
+      headerText: string;
+    };
   };
 }

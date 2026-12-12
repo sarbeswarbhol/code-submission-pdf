@@ -430,38 +430,104 @@ function syncSettingsInputs(): void {
   (byId('opt-headerFooter') as HTMLInputElement).checked = Boolean(p.showHeaderFooter);
 }
 
+function estimatePreviewPages(): number {
+  if (!state) return 1;
+  const p = state.pdfOptions;
+  let pages = 0;
+  if (p.generateCoverPage) pages += 1;
+  if (p.generateTableOfContents && (state.summary.selectedCount > 0 || state.screenshots.length > 0)) {
+    pages += Math.max(1, Math.ceil((state.summary.selectedCount + state.screenshots.length + 2) / 30));
+  }
+  if (p.generateDirectoryTree && state.asciiTreePreview.length > 0) {
+    pages += Math.max(1, Math.ceil(state.asciiTreePreview.length / 42));
+  }
+  if (state.summary.selectedCount > 0) {
+    pages += p.template === 'minimal'
+      ? Math.max(1, Math.ceil(state.summary.selectedCount / 3))
+      : state.summary.selectedCount;
+  }
+  if (state.screenshots.length > 0) {
+    const perPage = p.screenshotLayout === 'compact-grid' ? 4 : p.screenshotLayout === 'two-per-page' ? 2 : 1;
+    pages += Math.max(1, Math.ceil(state.screenshots.length / perPage));
+  }
+  return Math.max(1, pages);
+}
+
 function renderLivePreview(): void {
   if (!state) return;
   const container = byId('live-pdf-preview');
   const m = state.metadata;
   const p = state.pdfOptions;
+  const estPages = estimatePreviewPages();
+  const scaledMargin = Math.max(10, Math.round((Number(p.pageMargins) || 48) * 0.42));
+  container.style.padding = `${scaledMargin}px`;
 
   const sectionsHtml: string[] = [];
 
+  // Document summary bar
+  sectionsHtml.push(`
+    <div style="display:flex;justify-content:space-between;align-items:center;font-size:10.5px;color:#475569;border-bottom:1px solid #e2e8f0;padding-bottom:6px;">
+      <span><strong>${escapeHtml(p.pageSize || 'A4')}</strong> • ${Number(p.pageMargins) || 48}pt margins • ${escapeHtml(p.codeFont || 'DejaVu Sans Mono')} (${Number(p.fontSize) || 9.5}pt)</span>
+      <span>Est. <strong>~${estPages}</strong> page${estPages === 1 ? '' : 's'}</span>
+    </div>
+  `);
+
   if (p.generateCoverPage) {
+    const eyebrow = [m.institutionName, m.courseName].filter(Boolean).join(' • ') || 'COURSE SUBMISSION';
+    const metaRows: Array<[string, string]> = [];
+    if (m.studentName) metaRows.push(['Submitted By', m.studentName]);
+    if (m.registrationNumber) metaRows.push(['Roll / Reg No.', m.registrationNumber]);
+    if (m.courseName) metaRows.push(['Course', m.courseName]);
+    if (m.institutionName) metaRows.push(['Institution', m.institutionName]);
+    metaRows.push(['Date', m.submissionDate || '']);
+    metaRows.push(['Files Included', `${state.summary.selectedCount} file${state.summary.selectedCount === 1 ? '' : 's'}`]);
+    if (state.screenshots.length > 0) {
+      metaRows.push(['Screenshots', `${state.screenshots.length} image${state.screenshots.length === 1 ? '' : 's'}`]);
+    }
+
     sectionsHtml.push(`
-      <div class="paper-cover">
-        <div style="font-size:10px;color:#1d4ed8;font-weight:700;text-transform:uppercase;">
-          ${escapeHtml([m.institutionName, m.courseName].filter(Boolean).join(' • ') || 'COURSE SUBMISSION')}
+      <div class="paper-cover" style="border:1px solid #cbd5e1;border-top:6px solid #1d4ed8;">
+        <div style="font-size:9.5px;color:#1d4ed8;font-weight:700;text-transform:uppercase;">
+          ${escapeHtml(eyebrow)}
         </div>
-        <div style="font-size:18px;font-weight:700;margin:6px 0 4px;">
+        <div style="font-size:17px;font-weight:700;margin:5px 0 3px;color:#0f172a;">
           ${escapeHtml(m.assignmentTitle || `${state.projectName} Submission`)}
         </div>
-        <div style="font-size:11px;color:#475569;">
-          By ${escapeHtml(m.studentName || 'Student Name')} ${m.registrationNumber ? `(${escapeHtml(m.registrationNumber)})` : ''} • ${escapeHtml(m.submissionDate || '')}
+        <div style="font-size:11px;color:#475569;margin-bottom:8px;">
+          Project: ${escapeHtml(state.projectName)}
         </div>
+        ${m.projectDescription?.trim() ? `<div style="font-size:10px;color:#334155;margin-bottom:8px;line-height:1.35;">${escapeHtml(m.projectDescription.trim())}</div>` : ''}
+        <div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:4px;padding:6px 8px;font-size:10px;">
+          ${metaRows
+            .map(
+              ([k, v]) =>
+                `<div style="display:flex;justify-content:space-between;gap:8px;padding:2px 0;border-bottom:1px solid #f1f5f9;"><strong style="color:#475569;">${escapeHtml(k)}</strong><span style="color:#0f172a;">${escapeHtml(v)}</span></div>`
+            )
+            .join('')}
+        </div>
+        ${m.additionalNotes?.trim() ? `<div style="font-size:9.5px;color:#64748b;margin-top:6px;"><strong>Notes:</strong> ${escapeHtml(m.additionalNotes.trim())}</div>` : ''}
+      </div>
+    `);
+  }
+
+  if (p.showHeaderFooter) {
+    sectionsHtml.push(`
+      <div style="display:flex;justify-content:space-between;font-size:9px;color:#64748b;border-bottom:1px solid #e2e8f0;padding-bottom:3px;">
+        <span>${escapeHtml(m.assignmentTitle || `${state.projectName} Submission`)}</span>
+        <span>${escapeHtml(m.studentName || '')}</span>
       </div>
     `);
   }
 
   if (p.generateTableOfContents) {
+    const tocPageBase = p.generateCoverPage ? 2 : 1;
     sectionsHtml.push(`
       <div style="border:1px solid #e2e8f0;padding:10px;border-radius:3px;">
-        <div style="font-weight:700;font-size:12px;margin-bottom:4px;">Table of Contents ${p.clickableToc ? '(Clickable)' : ''}</div>
-        <div style="font-size:11px;color:#334155;">
-          ${p.generateDirectoryTree ? '<div>• Project Directory Structure ........ p. 2</div>' : ''}
-          <div>• Source Code Files (${state.summary.selectedCount} files) ...... p. ${p.generateDirectoryTree ? '3' : '2'}</div>
-          ${state.screenshots.length > 0 ? `<div>• Output Screenshots (${state.screenshots.length}) ...... p. end</div>` : ''}
+        <div style="font-weight:700;font-size:12px;margin-bottom:4px;">Table of Contents ${p.clickableToc ? '<span style="color:#1d4ed8;font-weight:500;font-size:10px;">(Clickable Links)</span>' : ''}</div>
+        <div style="font-size:10.5px;color:#334155;display:flex;flex-direction:column;gap:2px;">
+          ${p.generateDirectoryTree ? `<div style="display:flex;justify-content:space-between;"><span>• Project Directory Structure</span><span>p. ${tocPageBase + 1}</span></div>` : ''}
+          <div style="display:flex;justify-content:space-between;"><span>• Source Code Files (${state.summary.selectedCount})</span><span>p. ${tocPageBase + (p.generateDirectoryTree ? 2 : 1)}</span></div>
+          ${state.screenshots.length > 0 ? `<div style="display:flex;justify-content:space-between;"><span>• Output Screenshots (${state.screenshots.length})</span><span>p. ${estPages}</span></div>` : ''}
         </div>
       </div>
     `);
@@ -470,22 +536,73 @@ function renderLivePreview(): void {
   if (p.generateDirectoryTree && state.asciiTreePreview.length > 0) {
     sectionsHtml.push(`
       <div style="border:1px solid #e2e8f0;padding:10px;border-radius:3px;">
-        <div style="font-weight:700;font-size:12px;margin-bottom:4px;">Directory Structure</div>
-        <pre style="margin:0;font-size:10px;line-height:1.35;color:#1e293b;overflow:auto;">${escapeHtml(state.asciiTreePreview.slice(0, 14).join('\n'))}${state.asciiTreePreview.length > 14 ? '\n...' : ''}</pre>
+        <div style="font-weight:700;font-size:12px;margin-bottom:4px;">Project Directory Structure</div>
+        <pre style="margin:0;font-size:9.5px;line-height:1.35;color:#1e293b;overflow:auto;">${escapeHtml(state.asciiTreePreview.slice(0, 12).join('\n'))}${state.asciiTreePreview.length > 12 ? '\n...' : ''}</pre>
       </div>
     `);
   }
 
   if (state.sampleCodePreview) {
-    const isDark = p.codeTheme === 'github-dark' || p.codeTheme === 'monokai' || p.codeTheme === 'atom-one-dark';
-    const bg = isDark ? '#0d1117' : '#f8fafc';
-    const fg = isDark ? '#e6edf3' : '#1e293b';
+    const sc = state.sampleCodePreview;
+    const t = sc.theme;
+    const htmlLines = sc.html.split('\n');
+    const gutterWidth = Math.max(2, String(sc.endLine).length);
+    const renderedCode = htmlLines
+      .map((lineHtml, i) => {
+        const ln = sc.startLine + i;
+        const gutter = p.includeLineNumbers
+          ? `<span style="display:inline-block;min-width:${gutterWidth * 8 + 8}px;padding-right:8px;margin-right:8px;text-align:right;background:${t.gutterBg};color:${t.gutterText};border-right:1px solid ${t.border};user-select:none;">${ln}</span>`
+          : '';
+        return `<div>${gutter}${lineHtml || ' '}</div>`;
+      })
+      .join('');
+
+    const rangeLabel = sc.hasLineRange ? ` (lines ${sc.startLine}-${sc.endLine})` : '';
+    const fontFamily = p.codeFont === 'Courier' ? '"Courier New", Courier, monospace' : 'Consolas, "DejaVu Sans Mono", monospace';
+
     sectionsHtml.push(`
-      <div style="border:1px solid #cbd5e1;border-radius:4px;overflow:hidden;">
-        <div style="background:#e2e8f0;padding:5px 8px;font-size:11px;font-weight:600;color:#0f172a;">
-          ${escapeHtml(state.sampleCodePreview.relativePath)} (${p.includeLineNumbers ? 'Line numbers ON' : 'Line numbers OFF'})
+      <div style="border:1px solid ${t.border};border-radius:4px;overflow:hidden;">
+        <div style="background:${t.headerBg};padding:5px 8px;font-size:10.5px;font-weight:600;color:${t.headerText};display:flex;justify-content:space-between;border-bottom:1px solid ${t.border};">
+          <span>${escapeHtml(sc.relativePath)}${escapeHtml(rangeLabel)}</span>
+          <span style="font-weight:400;color:${t.gutterText};">${p.syntaxHighlighting ? 'Highlighted' : 'Plain'} • ${p.includeLineNumbers ? 'Lines ON' : 'Lines OFF'}</span>
         </div>
-        <pre style="margin:0;padding:8px;background:${bg};color:${fg};font-size:${Math.max(8, Number(p.fontSize || 9.5))}px;line-height:1.4;overflow:auto;max-height:180px;">${state.sampleCodePreview.html}</pre>
+        <div style="padding:6px 0;background:${t.background};color:${t.defaultText};font-family:${fontFamily};font-size:${Math.max(8, Number(p.fontSize || 9.5))}px;line-height:1.4;overflow:auto;max-height:200px;white-space:pre;">${renderedCode}</div>
+      </div>
+    `);
+  }
+
+  if (state.screenshots.length > 0) {
+    const orderedShots = [...state.screenshots].sort((a, b) => a.order - b.order);
+    const isGrid = p.screenshotLayout === 'compact-grid';
+    const colsStyle = isGrid ? 'display:grid;grid-template-columns:1fr 1fr;gap:8px;' : 'display:flex;flex-direction:column;gap:8px;';
+    const previewShots = orderedShots.slice(0, isGrid ? 4 : 2);
+    const thumbH = p.screenshotLayout === 'one-per-page' ? '130px' : '90px';
+
+    sectionsHtml.push(`
+      <div style="border:1px solid #e2e8f0;padding:10px;border-radius:3px;">
+        <div style="font-weight:700;font-size:12px;margin-bottom:6px;">Output Screenshots (${escapeHtml(p.screenshotLayout || 'one-per-page')})</div>
+        <div style="${colsStyle}">
+          ${previewShots
+            .map(
+              (s, i) => `
+              <div style="border:1px solid #cbd5e1;border-radius:4px;padding:6px;background:#f8fafc;">
+                <img src="${s.base64Data || ''}" style="width:100%;height:${thumbH};object-fit:contain;background:#0f172a;border-radius:2px;" />
+                <div style="font-size:9.5px;font-weight:600;color:#0f172a;margin-top:4px;">Figure ${i + 1}: ${escapeHtml(s.caption || s.fileName)}</div>
+              </div>
+            `
+            )
+            .join('')}
+        </div>
+        ${orderedShots.length > previewShots.length ? `<div style="font-size:9.5px;color:#64748b;margin-top:6px;">+ ${orderedShots.length - previewShots.length} more screenshot(s) in final PDF</div>` : ''}
+      </div>
+    `);
+  }
+
+  if (p.showHeaderFooter) {
+    sectionsHtml.push(`
+      <div style="display:flex;justify-content:space-between;font-size:9px;color:#64748b;border-top:1px solid #e2e8f0;padding-top:4px;">
+        <span>${escapeHtml(state.projectName)}</span>
+        <span><strong>Page 2 of ${estPages}</strong></span>
       </div>
     `);
   }
@@ -826,7 +943,14 @@ function bindEvents(): void {
     'opt-headerFooter'
   ];
   for (const id of settingIds) {
-    byId(id).addEventListener('change', () => {
+    const el = byId(id);
+    el.addEventListener('input', () => {
+      if (state) {
+        state.pdfOptions = collectPdfOptionsFromForm();
+        renderLivePreview();
+      }
+    });
+    el.addEventListener('change', () => {
       vscode.postMessage({ type: 'updatePdfOptions', pdfOptions: collectPdfOptionsFromForm() });
     });
   }
