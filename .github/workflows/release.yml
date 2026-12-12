@@ -51,7 +51,12 @@ jobs:
             checksums.txt
 
       - name: Publish to VS Code Marketplace (if configured)
-        if: ${{ secrets.VSCE_PAT != '' && !contains(github.ref_name, '-') }}
+        if: ${{ !contains(github.ref_name, '-') }}
         env:
           VSCE_PAT: ${{ secrets.VSCE_PAT }}
-        run: npx vsce publish -p "$VSCE_PAT"
+        run: |
+          if [ -n "$VSCE_PAT" ]; then
+            npx vsce publish -p "$VSCE_PAT"
+          else
+            echo "VSCE_PAT secret is not configured; skipping Marketplace publish."
+          fi
